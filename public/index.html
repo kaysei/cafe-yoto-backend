@@ -1213,7 +1213,7 @@ function rShifts(){
             <button class="btn btn-out btn-xs" onclick="openModal('editShift','${s.id}')">${IC.pe}</button>
           </div></td>`:''}
         </tr>`;
-      }).join(''):`<tr><td colspan="10" style="color:var(--ink3);">No shifts${selDate?' on '+selLabel:''}.</td></tr>`}
+      }).join(''):`<tr><td colspan="10" style="color:var(--ink3);">No shifts for this period.</td></tr>`}
       </tbody>
     </table>
   </div>`;
@@ -1224,10 +1224,11 @@ function rAdminShifts(){
   const selDate=U.adminShiftDate!==undefined?U.adminShiftDate:todayStr2;
   if(U.adminShiftDate===undefined)U.adminShiftDate=todayStr2;
   const endDate=U.adminShiftEnd||selDate;
-  const allShifts=(selDate||endDate)?S.shifts.filter(s=>{
+  const valid=S.shifts.filter(s=>s&&typeof s.timeIn==='string');
+  const allShifts=(selDate||endDate)?valid.filter(s=>{
     const d=s.timeIn.slice(0,10);
     return d>=(selDate||'0000-00-00')&&d<=(endDate||'9999-99-99');
-  }):S.shifts;
+  }):valid;
   const myShifts=[...allShifts].sort((a,b)=>new Date(a.timeIn)-new Date(b.timeIn));
   const fmt=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-PH',{month:'short',day:'numeric',year:'numeric'}):'';
   const heading=selDate===todayStr2&&(!endDate||endDate===todayStr2)?'Today':`${fmt(selDate)}${endDate&&endDate!==selDate?' — '+fmt(endDate):''}`;
@@ -1274,11 +1275,12 @@ function rAdminShifts(){
             <button class="btn btn-out btn-xs" onclick="openModal('editShift','${s.id}')">${IC.pe}</button>
           </div></td>
         </tr>`;
-      }).join(''):`<tr><td colspan="9" style="color:var(--ink3);">No shifts${selDate?' on '+selLabel:''}.</td></tr>`}
+      }).join(''):`<tr><td colspan="9" style="color:var(--ink3);">No shifts for this period.</td></tr>`}
       </tbody>
     </table>
   </div>`;
 }
+function safeAdminShifts(){try{return rAdminShifts();}catch(e){console.error(e);return`<div style="color:var(--red);font-weight:700;padding:12px;">Shifts Log error: ${e.message}</div>`;}}
 function rAdmin(){
   if(!U.isAdmin){return`<div class="lockgate"><div style="font-size:2rem;">🔐</div><h2>Admin Access</h2><p>Owner only. Enter the admin password.</p><div style="display:flex;flex-direction:column;gap:9px;width:100%;max-width:280px;margin-top:10px;"><input type="password" id="adm-pw" placeholder="Password" style="padding:9px 11px;border:1.5px solid var(--border);border-radius:9px;font-size:.88rem;" onkeydown="if(event.key==='Enter')checkAdmPw();"><div id="adm-err" style="color:var(--red);font-size:.78rem;display:none;">Incorrect password. Default is Aekei14! — if changed, check your saved settings.</div><button class="btn btn-blue" style="justify-content:center;" onclick="checkAdmPw()">Unlock</button></div></div>`;}
   const staffEmps=S.employees.filter(e=>(e.role||'').toLowerCase()!=='owner');
@@ -1397,7 +1399,7 @@ function rAdmin(){
       }).join('')}
     </div>
     `:''}
-        ${admTab==='shifts_log'?`<div>${rAdminShifts()}</div>`:''}
+        ${admTab==='shifts_log'?`<div>${safeAdminShifts()}</div>`:''}
     ${admTab==='rates'?`<div class="card" style="padding:16px;margin-bottom:14px;">
       <div style="font-weight:700;margin-bottom:4px;">Rates by Role</div>
       <div style="font-size:.74rem;color:var(--ink2);margin-bottom:12px;">Set the default rates per role. These apply to all staff based on their work type at time-in.</div>
@@ -1428,6 +1430,8 @@ function rAdmin(){
           const rng=dRange(U.salaryPreset||'all',U.salaryStart||'',U.salaryEnd||'');
           const empShifts=S.shifts.filter(s=>s.employeeId===e.id&&s.timeOut&&new Date(s.timeIn)>=rng.s&&new Date(s.timeIn)<=rng.e);
           // Use manual override if set, else calculate from shifts
+          const totalMinsAll=empShifts.reduce((sum,s)=>sum+Math.floor((new Date(s.timeOut)-new Date(s.timeIn))/60000),0);
+          const dispH=Math.floor(totalMinsAll/60);const dispM=totalMinsAll%60;
           const useOverride=e.hrsOverrideH!==undefined||e.hrsOverrideM!==undefined;
           const overrideH=e.hrsOverrideH!==undefined?e.hrsOverrideH:dispH;
           const overrideM=e.hrsOverrideM!==undefined?e.hrsOverrideM:(Math.floor(dispM/5)*5);
@@ -1445,8 +1449,6 @@ function rAdmin(){
           const totalPenalty=empShifts.filter(s=>shiftStatus(s)==='late').length*(S.settings.latePenalty||30);
           const tips=e.tips||0;
           const total=earnedBase-totalPenalty+tips;
-          const totalMinsAll=empShifts.reduce((sum,s)=>sum+Math.floor((new Date(s.timeOut)-new Date(s.timeIn))/60000),0);
-          const dispH=Math.floor(totalMinsAll/60);const dispM=totalMinsAll%60;
           const hrsDisp=dispM>0?dispH+'hr '+dispM+'min':dispH+'hr';
           const empIdx=S.employees.findIndex(x=>x.id===e.id);
           return`<tr>
